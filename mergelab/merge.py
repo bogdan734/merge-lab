@@ -42,6 +42,25 @@ def dare(vector: StateDict, drop: float, generator: torch.Generator) -> StateDic
     return result
 
 
+def iso_c(vectors: Sequence[StateDict]) -> StateDict:
+    """Iso-C (Marczak et al., 2025): sum the task vectors, then give every matrix a flat spectrum by
+    replacing its singular values with their mean, so no single direction dominates the merge.
+    Vectors and norms are summed as in task arithmetic. Scale the result like any task vector."""
+    merged = {}
+    for name in vectors[0]:
+        total = sum(v[name] for v in vectors)
+        if total.ndim != 2:
+            merged[name] = total
+            continue
+        u, s, vh = torch.linalg.svd(total.float(), full_matrices=False)
+        if s.max() == 0:
+            merged[name] = total
+            continue
+        keep = s > s.max() * 1e-6  # numerical rank
+        merged[name] = (s[keep].mean() * u[:, keep] @ vh[keep]).to(total.dtype)
+    return merged
+
+
 def _trim(delta: torch.Tensor, density: float) -> torch.Tensor:
     if density >= 1.0:
         return delta

@@ -45,3 +45,17 @@ def test_dare_keeps_the_expected_value():
     assert 0.08 < kept.float().mean().item() < 0.12
     assert dropped["w"][kept].unique().tolist() == pytest.approx([10.0])
     assert dropped["w"].mean().item() == pytest.approx(1.0, abs=0.05)
+
+
+def test_iso_c_flattens_the_spectrum_and_keeps_the_directions():
+    from mergelab.merge import iso_c
+
+    u, _ = torch.linalg.qr(torch.randn(6, 2))
+    v, _ = torch.linalg.qr(torch.randn(5, 2))
+    a = {"m": u @ torch.diag(torch.tensor([3.0, 0.0])) @ v.T, "b": torch.ones(3)}
+    b = {"m": u @ torch.diag(torch.tensor([0.0, 1.0])) @ v.T, "b": torch.ones(3)}
+    merged = iso_c([a, b])
+    s = torch.linalg.svdvals(merged["m"])
+    assert s[:2].tolist() == pytest.approx([2.0, 2.0], abs=1e-5)  # mean of 3 and 1, for both directions
+    assert torch.allclose(u.T @ merged["m"] @ v, torch.eye(2) * 2.0, atol=1e-5)
+    assert merged["b"].tolist() == [2.0, 2.0, 2.0]  # vectors and norms are summed, as in task arithmetic

@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 
 from mergelab.data import encode_pairs, gsm8k, pad, text, windows
-from mergelab.merge import apply, dare, task_vector, ties
+from mergelab.merge import apply, dare, iso_c, task_vector, ties
 from mergelab.train_eval import finetune, mean_loss
 
 BASE_MODEL = "HuggingFaceTB/SmolLM2-135M"
@@ -23,6 +23,7 @@ GRID = (0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5)
 TIES_DENSITY = (0.1, 0.2, 0.5)
 TIES_SCALE = (0.5, 1.0, 1.5, 2.0)
 DARE_DROP = 0.9
+ISO_SCALE = (1.0, 1.5, 2.0, 3.0, 4.0)  # a flat spectrum shrinks the update about 2.5x here, so the scale goes above 1
 RUNS = Path("runs")  # task vectors, 650 MB each, not committed
 RESULTS = Path("results/results.json")
 
@@ -69,6 +70,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     for density, scale in product(TIES_DENSITY, TIES_SCALE):
         ties_dev[f"{density},{scale}"] = score(apply(base, [ties([tm, tu], density)], [scale]), "dev")
     best_ties = max(ties_dev, key=lambda k: gain(ties_dev[k]))
+    iso = iso_c([tm, tu])
+    iso_dev = {str(scale): score(apply(base, [iso], [scale]), "dev") for scale in ISO_SCALE}
+    best_iso = float(max(iso_dev, key=lambda k: gain(iso_dev[k])))
 
     lm, lu = (float(x) for x in best_ta.split(","))
     density, scale = (float(x) for x in best_ties.split(","))
@@ -80,12 +84,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "average": apply(base, [tm, tu], [0.5, 0.5]),
         f"task arithmetic ({lm}, {lu})": apply(base, [tm, tu], [lm, lu]),
         f"TIES (density {density}, scale {scale})": apply(base, [ties([tm, tu], density)], [scale]),
+        f"Iso-C (scale {best_iso})": apply(base, [iso], [best_iso]),
         f"DARE {DARE_DROP} + task arithmetic": apply(
             base, [dare(tm, DARE_DROP, gen), dare(tu, DARE_DROP, gen)], [lm, lu]
         ),
     }
     test = {name: score(weights, "test") for name, weights in candidates.items()}
-    result = {"dev_base": dev_base, "grid": grid, "ties_dev": ties_dev, "test": test}
+    result = {"dev_base": dev_base, "grid": grid, "ties_dev": ties_dev, "iso_dev": iso_dev, "test": test}
     RESULTS.parent.mkdir(exist_ok=True)
     RESULTS.write_text(json.dumps(result, indent=2))
     print(json.dumps(test, indent=2))
