@@ -1,0 +1,11 @@
+[project]
+name = "merge-lab"
+version = "0.1.0"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+
+[tool.ruff]
+line-length = 120
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
