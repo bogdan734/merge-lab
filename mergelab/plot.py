@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from mergelab.experiments import GRID, RESULTS
+from mergelab.stats import paired_interval
 
 SURFACE, INK, MUTED = "#0D0A1A", "#F5EFE6", "#A39FCB"
 TASKS = (("math", "GSM8K answers"), ("uk", "Ukrainian text"), ("en", "English text"))
@@ -58,6 +59,21 @@ def results_table(result: dict) -> str:
     return "\n".join(lines)
 
 
+def comparison_table(result: dict) -> str:
+    """Markdown table: loss change of every merge against task arithmetic with a paired 95% interval, in percent."""
+    reference = next(name for name in result["test_sums"] if name.startswith("task arithmetic"))
+    lines = [f"| Against {reference} | GSM8K answers | Ukrainian text | English text |", "|---|---|---|---|"]
+    for name, sums in result["test_sums"].items():
+        if name in ("base", reference) or name.endswith("specialist"):
+            continue
+        cells = []
+        for task, _ in TASKS:
+            low, high = paired_interval(result["test_sums"][reference][task], sums[task])
+            cells.append(f"{low:+.1f} to {high:+.1f}")
+        lines.append(f"| {name} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     argparse.ArgumentParser(
         prog="python -m mergelab.plot", description="Draw the grid and print the test table."
@@ -65,6 +81,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     result = json.loads(RESULTS.read_text())
     figure(result, Path("assets/grid.png"))
     print(results_table(result))
+    print()
+    print(comparison_table(result))
     return 0
 
 

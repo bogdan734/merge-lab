@@ -9,7 +9,7 @@ import torch
 
 from mergelab.data import encode_pairs, gsm8k, pad, text, windows
 from mergelab.merge import apply, dare, iso_c, task_vector, ties
-from mergelab.train_eval import finetune, mean_loss
+from mergelab.train_eval import finetune, mean_loss, sequence_sums
 
 BASE_MODEL = "HuggingFaceTB/SmolLM2-135M"
 SEED = 0
@@ -89,8 +89,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             base, [dare(tm, DARE_DROP, gen), dare(tu, DARE_DROP, gen)], [lm, lu]
         ),
     }
-    test = {name: score(weights, "test") for name, weights in candidates.items()}
-    result = {"dev_base": dev_base, "grid": grid, "ties_dev": ties_dev, "iso_dev": iso_dev, "test": test}
+    test, test_sums = {}, {}
+    for name, weights in candidates.items():
+        model.load_state_dict(weights)
+        test_sums[name] = {task: sequence_sums(model, data[f"{task}_test"]) for task in ("math", "uk", "en")}
+        test[name] = {task: sum(t for t, _ in sums) / sum(c for _, c in sums) for task, sums in test_sums[name].items()}
+    result = {
+        "dev_base": dev_base,
+        "grid": grid,
+        "ties_dev": ties_dev,
+        "iso_dev": iso_dev,
+        "test": test,
+        "test_sums": test_sums,
+    }
     RESULTS.parent.mkdir(exist_ok=True)
     RESULTS.write_text(json.dumps(result, indent=2))
     print(json.dumps(test, indent=2))

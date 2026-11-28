@@ -1,7 +1,7 @@
 import torch
 
 from mergelab.data import pad, windows
-from mergelab.train_eval import mean_loss
+from mergelab.train_eval import mean_loss, sequence_sums
 
 
 class _Uniform(torch.nn.Module):
@@ -36,3 +36,14 @@ def test_windows_are_contiguous_slices():
 def test_mean_loss_of_a_uniform_model_is_log_vocab():
     batch = pad([(torch.tensor([1, 2, 3, 4]), torch.tensor([-100, -100, 3, 4]))], 0)
     assert abs(mean_loss(_Uniform(16), [batch]) - torch.log(torch.tensor(16.0)).item()) < 1e-5
+
+
+def test_sequence_sums_give_one_loss_sum_and_token_count_per_sequence():
+    batch = pad(
+        [(torch.tensor([1, 2, 3, 4]), torch.tensor([-100, -100, 3, 4])), (torch.tensor([5, 6]), torch.tensor([5, 6]))],
+        0,
+    )
+    sums = sequence_sums(_Uniform(16), [batch])
+    log_vocab = torch.log(torch.tensor(16.0)).item()
+    assert [count for _, count in sums] == [2, 1]
+    assert all(abs(total - count * log_vocab) < 1e-4 for total, count in sums)

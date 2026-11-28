@@ -1,5 +1,5 @@
 from mergelab.experiments import GRID
-from mergelab.plot import change_grid, figure, results_table
+from mergelab.plot import change_grid, comparison_table, figure, results_table
 
 
 def _result():
@@ -22,3 +22,16 @@ def test_figure_writes_a_png(tmp_path):
 
 def test_results_table_shows_relative_change():
     assert "| average | 1.500 (-25.0%) | 2.700 (-10.0%) | 2.550 (+2.0%) |" in results_table(_result())
+
+
+def test_comparison_table_gives_an_interval_against_task_arithmetic():
+    result = {
+        "test_sums": {
+            "base": {t: [(30.0, 10)] * 40 for t in ("math", "uk", "en")},
+            "task arithmetic (1.0, 1.0)": {t: [(20.0 + i % 3, 10) for i in range(40)] for t in ("math", "uk", "en")},
+            "average": {t: [(1.2 * (20.0 + i % 3), 10) for i in range(40)] for t in ("math", "uk", "en")},
+        }
+    }
+    table = comparison_table(result)
+    assert "| average | +20.0 to +20.0 | +20.0 to +20.0 | +20.0 to +20.0 |" in table
+    assert "| base |" not in table

@@ -27,17 +27,22 @@ def finetune(model, next_batch: Callable[[], Batch], steps: int, peak_lr: float,
     return losses
 
 
-@torch.no_grad()
 def mean_loss(model, batches: list[Batch]) -> float:
     """Token-weighted mean cross-entropy over every labelled position in the batches."""
+    sums = sequence_sums(model, batches)
+    return sum(total for total, _ in sums) / sum(count for _, count in sums)
+
+
+@torch.no_grad()
+def sequence_sums(model, batches: list[Batch]) -> list[tuple[float, int]]:
+    """Summed cross-entropy and number of labelled positions for every sequence, in batch order."""
     model.to(DEVICE).eval()
-    total, count = 0.0, 0
+    out = []
     for ids, mask, labels in batches:
         ids, mask, labels = ids.to(DEVICE), mask.to(DEVICE), labels.to(DEVICE)
         logits = model(input_ids=ids, attention_mask=mask).logits[:, :-1]
         target = labels[:, 1:]
-        losses = torch.nn.functional.cross_entropy(logits.flatten(0, 1), target.flatten(), reduction="none")
-        counted = target.flatten() != -100
-        total += losses[counted].sum().item()
-        count += counted.sum().item()
-    return total / count
+        losses = torch.nn.functional.cross_entropy(logits.transpose(1, 2), target, reduction="none", ignore_index=-100)
+        counts = (target != -100).sum(dim=1)
+        out += zip(losses.sum(dim=1).tolist(), counts.tolist(), strict=True)
+    return out
